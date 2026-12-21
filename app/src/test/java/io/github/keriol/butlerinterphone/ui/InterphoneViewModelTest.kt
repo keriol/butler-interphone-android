@@ -70,6 +70,12 @@ class InterphoneViewModelTest {
             runCurrent()
 
             assertEquals(RequestPhase.Sending, viewModel.uiState.value.phase)
+            assertEquals("hello", viewModel.uiState.value.submitted)
+            assertEquals("", viewModel.uiState.value.message)
+            viewModel.onMessageChanged("next")
+            viewModel.send()
+            assertNull(viewModel.sendVoice("duplicate"))
+            assertEquals("hello", viewModel.uiState.value.submitted)
             assertEquals("req-1", viewModel.uiState.value.requestId)
             assertEquals("http://example.test:5055", capturedEndpoint)
             assertEquals("secret", capturedToken)
@@ -94,6 +100,7 @@ class InterphoneViewModelTest {
             advanceUntilIdle()
 
             assertEquals(RequestPhase.Success, viewModel.uiState.value.phase)
+            assertEquals("next", viewModel.uiState.value.message)
             assertEquals("Ready.", viewModel.uiState.value.response)
             assertNull(viewModel.uiState.value.error)
         } finally {
@@ -139,9 +146,12 @@ class InterphoneViewModelTest {
 
             advanceUntilIdle()
             viewModel.onTargetButlerChanged("  Concrete-Butler  ")
-            viewModel.onMessageChanged("hello")
-            viewModel.send()
+            viewModel.onMessageChanged("draft")
+            assertEquals("req-target", viewModel.sendVoice("  spoken  "))
             advanceUntilIdle()
+            assertEquals("draft", viewModel.uiState.value.message)
+            assertEquals("spoken", capturedRequest?.message)
+            assertEquals("spoken", viewModel.uiState.value.submitted)
 
             assertEquals(
                 "Concrete-Butler",

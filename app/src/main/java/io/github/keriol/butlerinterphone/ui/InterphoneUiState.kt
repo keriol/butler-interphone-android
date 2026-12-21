@@ -27,6 +27,7 @@ data class InterphoneUiState(
     val incompatibleButlers: Map<String, String> = emptyMap(),
     val configSaved: Boolean = false,
     val message: String = "",
+    val submitted: String? = null,
     val phase: RequestPhase = RequestPhase.Idle,
     val response: String? = null,
     val requestId: String? = null,
