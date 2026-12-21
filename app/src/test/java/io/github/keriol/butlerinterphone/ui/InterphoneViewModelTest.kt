@@ -25,6 +25,17 @@ import org.junit.Test
 class InterphoneViewModelTest {
 
     @Test
+    fun voiceOnlyConsumesItsOwnCompletedTurn() {
+        val state = InterphoneUiState(requestId = "voice", phase = RequestPhase.Success)
+        assertTrue(matchesVoiceTurn("voice", state))
+        assertTrue(matchesVoiceTurn("voice", state.copy(phase = RequestPhase.Error)))
+        assertTrue(!matchesVoiceTurn("voice", state.copy(phase = RequestPhase.Sending)))
+        assertTrue(!matchesVoiceTurn("other", state))
+        assertTrue(!matchesVoiceTurn(null, state))
+        assertTrue(!matchesVoiceTurn(null, InterphoneUiState()))
+    }
+
+    @Test
     fun sendUsesRuntimeSettingsPersistsThemAndPreservesTargetlessCorrelation() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

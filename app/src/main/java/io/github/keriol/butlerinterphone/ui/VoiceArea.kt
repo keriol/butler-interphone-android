@@ -17,6 +17,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
+internal fun matchesVoiceTurn(pending: String?, state: InterphoneUiState): Boolean =
+    pending != null && pending == state.requestId &&
+        (state.phase == RequestPhase.Success || state.phase == RequestPhase.Error)
+
 private enum class Stage(val label: String) {
     Idle("Ready to start"),
     Listen("Listening…"),
@@ -102,7 +106,7 @@ private fun VoiceSession(
             }
         }
         LaunchedEffect(pending, state.requestId, state.phase) {
-            if (pending != null && pending == state.requestId && stage == Stage.Wait) {
+            if (stage == Stage.Wait && matchesVoiceTurn(pending, state)) {
                 when (state.phase) {
                     RequestPhase.Success -> {
                         pending = null
