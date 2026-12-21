@@ -1,5 +1,11 @@
 package io.github.keriol.butlerinterphone.ui
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
@@ -101,6 +107,7 @@ fun InterphoneRoute(
         onSaveConfig = viewModel::saveConfig,
         onMessageChanged = viewModel::onMessageChanged,
         onSend = viewModel::send,
+        onVoiceSend = viewModel::sendVoice,
     )
 }
 
@@ -177,6 +184,7 @@ fun InterphoneScreen(
     onSaveConfig: () -> Unit,
     onMessageChanged: (String) -> Unit,
     onSend: () -> Unit,
+    onVoiceSend: (String) -> String? = { null },
 ) {
     var areaName by rememberSaveable {
         mutableStateOf(InterphoneArea.Text.name)
@@ -207,7 +215,7 @@ fun InterphoneScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding().imePadding(),
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -259,7 +267,7 @@ fun InterphoneScreen(
                     onMessageChanged = onMessageChanged,
                     onSend = onSend,
                 )
-                InterphoneArea.Voice -> VoiceArea()
+                InterphoneArea.Voice -> VoiceArea(state, onVoiceSend)
                 InterphoneArea.Butler -> ButlerArea(
                     state = state,
                     onRefresh = onRefreshManifest,
@@ -434,115 +442,208 @@ private fun TalkArea(
     onSend: () -> Unit,
 ) {
     val connectionConfigured = isConnectionConfigured(state)
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(state.requestId, state.phase) {
+        if (state.submitted != null) scroll.scrollTo(scroll.maxValue)
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = talkTargetLabel(state.targetButlerName),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = talkRouteLabel(state.targetButlerName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.sourceButlerName?.let { source ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Last response from $source",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            state.compatibilityError?.let { value ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Ignition compatibility blocked",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            selectedCompatibilityError(state)?.let { value ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Selected Butler is incompatible",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            state.compatibilityWarnings.forEach { value ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Compatibility warning",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            if (
+                connectionConfigured
+                && state.nodeManifest == null
+                && !state.manifestLoading
             ) {
                 Text(
-                    text = talkTargetLabel(state.targetButlerName),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = talkRouteLabel(state.targetButlerName),
+                    text = "Compatibility not verified. Refresh the runtime manifest.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.error,
                 )
-                state.sourceButlerName?.let { source ->
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Last response from $source",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            state.submitted?.let { question ->
+                Surface(
+                    modifier = Modifier.align(Alignment.End).fillMaxWidth(0.85f),
+                    shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    SelectionContainer {
+                        Text(question, Modifier.padding(14.dp))
+                    }
                 }
             }
-        }
+            if (!connectionConfigured) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Open Connection to complete the Bifröst setup.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            if (state.phase == RequestPhase.Sending) {
+                Spacer(modifier = Modifier.height(12.dp))
+                CircularProgressIndicator()
+            }
 
-        state.compatibilityError?.let { value ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Ignition compatibility blocked",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+            state.response?.let { value ->
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.talk_output_label,
+                                state.sourceButlerName
+                                    ?: talkTargetLabel(state.targetButlerName),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SelectionContainer {
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Long-press to select and copy",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
 
-        selectedCompatibilityError(state)?.let { value ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Selected Butler is incompatible",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+            state.error?.let { value ->
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        Text(
+                            text = "Request failed",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SelectionContainer {
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
 
-        state.compatibilityWarnings.forEach { value ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Compatibility warning",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+            state.requestId?.let { requestId ->
+                Spacer(modifier = Modifier.height(10.dp))
+                DiagnosticCard(
+                    requestId = requestId,
+                    sourceButlerName = state.sourceButlerName,
+                )
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
-
-        if (
-            connectionConfigured
-            && state.nodeManifest == null
-            && !state.manifestLoading
-        ) {
-            Text(
-                text = "Compatibility not verified. Refresh the runtime manifest.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = state.message,
             onValueChange = onMessageChanged,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = state.phase != RequestPhase.Sending,
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            maxLines = 4,
             label = { Text("Message") },
             placeholder = {
                 Text(
@@ -559,7 +660,11 @@ private fun TalkArea(
         Spacer(modifier = Modifier.height(10.dp))
 
         Button(
-            onClick = onSend,
+            onClick = {
+                onSend()
+                focus.requestFocus()
+                keyboard?.show()
+            },
             modifier = Modifier.fillMaxWidth(),
             enabled = (
                 state.phase != RequestPhase.Sending
@@ -576,85 +681,6 @@ private fun TalkArea(
                 } else {
                     "Send"
                 }
-            )
-        }
-
-        if (!connectionConfigured) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Open Connection to complete the Bifröst setup.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-
-        if (state.phase == RequestPhase.Sending) {
-            Spacer(modifier = Modifier.height(12.dp))
-            CircularProgressIndicator()
-        }
-
-        state.response?.let { value ->
-            Spacer(modifier = Modifier.height(12.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.talk_output_label,
-                            state.sourceButlerName
-                                ?: talkTargetLabel(state.targetButlerName),
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SelectionContainer {
-                        Text(
-                            text = value,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Long-press to select and copy",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        state.error?.let { value ->
-            Spacer(modifier = Modifier.height(12.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                ) {
-                    Text(
-                        text = "Request failed",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SelectionContainer {
-                        Text(
-                            text = value,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-        }
-
-        state.requestId?.let { requestId ->
-            Spacer(modifier = Modifier.height(10.dp))
-            DiagnosticCard(
-                requestId = requestId,
-                sourceButlerName = state.sourceButlerName,
             )
         }
     }
@@ -899,31 +925,6 @@ private fun ButlerArea(
                 !state.manifestLoading
                     && isConnectionConfigured(state)
             ),
-        )
-    }
-}
-
-@Composable
-private fun VoiceArea() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp),
-    ) {
-        Text(
-            text = "Talk to your Butler",
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Voice conversation is the next Interphone step.",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Coming after the 0.0.1 release.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

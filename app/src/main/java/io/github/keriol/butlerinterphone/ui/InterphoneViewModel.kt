@@ -313,9 +313,16 @@ class InterphoneViewModel(
     }
 
     fun send() {
+        submit(null)
+    }
+
+    fun sendVoice(transcript: String): String? = submit(transcript)
+
+    private fun submit(transcript: String?): String? {
         val state = _uiState.value
+        if (state.phase == RequestPhase.Sending) return null
         val token = state.token.trim()
-        val message = state.message.trim()
+        val message = (transcript ?: state.message).trim()
         val targetButlerName = state.targetButlerName.trim().ifEmpty { null }
         val endpoint = try {
             BifrostEndpointParts(
@@ -331,7 +338,7 @@ class InterphoneViewModel(
                     response = null,
                 )
             }
-            return
+            return null
         }
 
         val targetCompatibilityError = targetButlerName?.let { target ->
@@ -355,7 +362,7 @@ class InterphoneViewModel(
                     response = null,
                 )
             }
-            return
+            return null
         }
 
         persistSettings(state)
@@ -365,6 +372,8 @@ class InterphoneViewModel(
         _uiState.update {
             it.copy(
                 phase = RequestPhase.Sending,
+                submitted = message,
+                message = if (transcript == null) "" else it.message,
                 requestId = requestId,
                 response = null,
                 sourceButlerName = null,
@@ -416,6 +425,7 @@ class InterphoneViewModel(
                 }
             }
         }
+        return requestId
     }
 
     private fun persistSettings(state: InterphoneUiState) {
